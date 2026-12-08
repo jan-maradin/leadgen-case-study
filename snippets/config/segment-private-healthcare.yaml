@@ -1,0 +1,155 @@
+# Example sector config (private healthcare, Slovenia). Adding a sector = adding a file like this,
+# no code change. Comments are in Slovenian, the language of the team and the customer.
+# Segment v1.0: zasebno zdravstvo v Sloveniji (plan §2).
+# Status "active": popoln in ga uporablja pipeline. Uteži so začetne;
+# umerimo jih na resničnih podatkih v M2 (top 20 proti presoji PrTronica).
+key: zdravstvo-si
+name: Zasebno zdravstvo (Slovenija)
+status: active
+country: SI
+language: sl
+description: >-
+  Zasebne klinike, zobozdravstvene ordinacije z več stoli, diagnostični centri, fizioterapija
+  in estetske klinike. Odloča lastnik ali direktor; javnih zavodov ne zajemamo (javna naročila).
+channels: [email]
+
+discovery:
+  # Odločitev 2026-11-16 (Q13): zaenkrat Grok s spletnim iskanjem; "places", ko bo plačljiv ključ.
+  source: web_search
+  web_search:
+    # Vrste ponudnikov; vsaka se išče v vsaki regiji (en klic modela na par).
+    queries:
+      - zasebna klinika ali specialistična ambulanta
+      - zobozdravstvena ordinacija ali zobni center
+      - diagnostični center ali zasebni laboratorij
+      - fizioterapija ali rehabilitacijski center
+      - estetska ali dermatološka klinika
+    max_per_query: 15
+  places:
+    # Tipi Google Places API (New); veljavnost preverimo ob prvem klicu v M1.
+    included_types: [doctor, dental_clinic, dentist, physiotherapist, medical_lab, skin_care_clinic]
+    text_queries:
+      - zasebna klinika
+      - zasebna ordinacija
+      - diagnostični center
+      - estetska klinika
+      - zobozdravstveni center
+  # Regije so samo območja iskanja (pokritost cele Slovenije); v točkovanju ne štejejo.
+  regions:
+    - {key: osrednjeslovenska, name: Osrednjeslovenska}
+    - {key: gorenjska, name: Gorenjska}
+    - {key: podravska, name: Podravska}
+    - {key: savinjska, name: Savinjska}
+    - {key: koroska, name: Koroška}
+    - {key: obalno-kraska, name: Obalno-kraška}
+    - {key: goriska, name: Goriška}
+    - {key: jugovzhodna, name: Jugovzhodna Slovenija}
+    - {key: pomurska, name: Pomurska}
+    - {key: posavska, name: Posavska}
+    - {key: zasavska, name: Zasavska}
+    - {key: primorsko-notranjska, name: Primorsko-notranjska}
+  # javni zavodi gredo prek javnih naročil
+  exclude_name_keywords: [zdravstveni dom, splošna bolnišnica, univerzitetni klinični center, UKC]
+
+signals:
+  max_age_months: 12 # Q7: predlog, umerimo v M2
+  observation_strength: {1: 1, 2: 2, 3: 4} # moč opažanja (1–3) -> moč signala (1–5)
+  types:
+    - key: new_location
+      label: Nova lokacija ali poslovalnica
+      strength: 5
+      sources: [website, search]
+      keywords: [odpiramo, nova lokacija, nova poslovalnica, nova enota, otvoritev]
+    - key: renovation
+      label: Prenova ali selitev prostorov
+      strength: 5
+      sources: [website, search]
+      keywords: [prenova, prenovljeni prostori, selimo se, novi prostori, selitev]
+    - key: expansion
+      label: Širitev zmogljivosti
+      strength: 4
+      sources: [website, search]
+      keywords: [širitev, dodatne ordinacije, nov oddelek, povečujemo]
+    - key: new_service
+      label: Nova storitev ali dejavnost
+      strength: 3
+      sources: [website, search]
+      keywords: [nova storitev, novo v ponudbi, po novem, nova ambulanta]
+    # Zaposlovanje ni povod (odločitev 2026-11-16: ni povezano s ponudbo stranke).
+
+scoring:
+  fit: # skupaj natanko 40: pravila 20 + presoja modela 20 (M2, pot B, 2026-11-17)
+    rules:
+      - type: lookup
+        key: subsegment
+        label: Tip ustanove
+        field: profile.subsegment
+        points:
+          private_clinic: 10
+          diagnostic_center: 10
+          dental_multi_chair: 9
+          aesthetic_clinic: 9
+          physiotherapy: 6
+        default: 0
+      - type: bands
+        key: locations
+        label: Število lokacij
+        field: profile.location_count
+        bands:
+          - {min: 1, points: 3}
+          - {min: 2, points: 6}
+          - {min: 3, points: 10}
+      - type: model
+        key: offer_fit
+        label: Ujemanje s ponudbami PrTronica
+        judgement: offer_fit
+        levels: {0: 0, 1: 7, 2: 14, 3: 20} # najbolje ujemajoča potrjena ponudba
+        unknown_points: 0
+  timing: # najmočnejši svež signal; moč 5 = 40
+    strength_points: {1: 8, 2: 16, 3: 24, 4: 32, 5: 40}
+    freshness:
+      - {max_age_months: 6, factor: 1.0}
+      - {max_age_months: 12, factor: 0.5}
+    undated_factor: 0.5 # dogodek ali opažanje brez datuma
+  reachability: # skupaj natanko 20
+    role_match_points: 10
+    contact_status_points:
+      verified: 10
+      pattern_guess: 5
+      generic_inbox: 3
+      none: 0
+  # ocena 1-5, ki jo vidi stranka (odločitev 2026-11-19); meje iz razporeditve na `tune`
+  # (30 klinik, brez kontaktov: dosegljivost 0, najvišje 80); preverba enkrat na `holdout`
+  rating:
+    - {min_points: 0, stars: 1}
+    - {min_points: 10, stars: 2}
+    - {min_points: 25, stars: 3}
+    - {min_points: 40, stars: 4}
+    - {min_points: 55, stars: 5}
+
+contact_roles:
+  - key: owner_director
+    label: Lastnik ali direktor
+    priority: 1
+    titles: [direktor, direktorica, lastnik, lastnica, ustanovitelj, ustanoviteljica, prokurist,
+             zastopnik, zastopnica]
+  - key: practice_manager
+    label: Vodja klinike ali poslovni vodja
+    priority: 2
+    titles: [vodja klinike, poslovni vodja, vodja ordinacije, operativni vodja]
+  - key: marketing
+    label: Marketing in komuniciranje
+    priority: 3
+    titles: [vodja marketinga, marketing, odnosi z javnostmi]
+  - key: unit_head
+    label: Vodja ambulante ali dejavnosti
+    priority: 4
+    titles: [vodja, strokovni vodja, predstojnik, predstojnica]
+
+# Words that mark useful pages on clinic websites (added to the crawl checklist).
+crawl_hints:
+  - kind: services
+    keywords: [cenik, ordinacija, ordinacije, ambulanta, specialnosti, preiskave, terapije]
+    note: "for clinics: the list of specialties or treatments and the price list"
+  - kind: team
+    keywords: [zdravniki, nasi zdravniki, specialisti]
