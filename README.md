@@ -44,11 +44,10 @@ Measured on real Slovenian companies and reviewed by me, not only by an LLM judg
 | Step | Result |
 |---|---|
 | Company profiles (52 private clinics) | **224 / 225 claims correct** in a manual review of 20 profiles |
-| Trigger radar, first live run | 19 fresh triggers, **95 % real and fresh**, **$0.075 per trigger** |
+| Trigger radar, first live run | 19 fresh triggers, **95 % real and fresh** |
 | Radar source check (dev set) | precision 5/5, recall 5/7, stale events refused 4/4 |
 | Offer extraction from the customer's site (`extract_offers.v4`) | 8/8 offers found in each of 3 runs, 0 rejected |
 | Lead scoring (holdout, 22 clinics) | Spearman 0.74 against my ranking; all 9 companies I would call rated 4–5 |
-| Cost discipline | M3 (contacts + drafts) built and evaluated on **$1.76** of a $2 budget |
 
 **What the evals also showed (and what I did with it):**
 - On the scoring holdout, **rules alone ranked as well as rules + LLM** (τ-b 0.65 vs 0.64). The LLM stays only because its explanation of *which offer fits* feeds the draft. This gets re-checked against real reply rates in M5.
